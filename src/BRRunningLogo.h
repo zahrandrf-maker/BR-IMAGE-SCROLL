@@ -24,6 +24,14 @@ public:
   static LRESULT CALLBACK ManagerWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 
 private:
+  struct LogoEdit {
+    float widthScale = 1.0f;
+    float heightScale = 1.0f;
+    float cropLeft = 0.0f;
+    float cropRight = 0.0f;
+    float cropTop = 0.0f;
+    float cropBottom = 0.0f;
+  };
   void addOption(unsigned int parameter, unsigned int element, const char* name, float value);
   void openLogoManager();
   void runLogoManager();
@@ -31,12 +39,18 @@ private:
   void releaseAtlas();
   void setLogoPaths(const std::vector<std::string>& paths);
   std::vector<std::string> getLogoPaths();
+  std::vector<LogoEdit> getLogoEdits();
+  void setLogoEntries(const std::vector<std::string>& paths,const std::vector<LogoEdit>& edits);
   std::string serializePaths(const std::vector<std::string>& paths) const;
   std::vector<std::string> parsePaths(const std::string& value) const;
+  std::string serializeEdits(const std::vector<LogoEdit>& edits) const;
+  std::vector<LogoEdit> parseEdits(const std::string& value) const;
 
   std::vector<float> values_;
   std::vector<std::string> logoPaths_;
+  std::vector<LogoEdit> logoEdits_;
   std::string serializedPaths_;
+  std::string serializedEdits_;
   const std::string credit_ = "Effect by Belajar Resolume";
   std::mutex logoMutex_;
 
@@ -47,6 +61,7 @@ private:
   unsigned int atlasTexture_ = 0;
   std::atomic<bool> atlasDirty_{true};
   std::atomic<bool> pathsEventPending_{false};
+  std::atomic<bool> editsEventPending_{false};
 
   unsigned long long gdiplusToken_ = 0;
   std::chrono::steady_clock::time_point lastFrame_;
@@ -58,6 +73,10 @@ private:
 
   std::atomic<HWND> managerWindow_{nullptr};
   HWND managerList_ = nullptr;
+  HWND managerCombo_ = nullptr;
+  std::vector<std::string> managerPaths_;
+  std::vector<LogoEdit> managerEdits_;
+  int managerEditIndex_ = -1;
   std::atomic<bool> managerRunning_{false};
   std::atomic<bool> managerStopRequested_{false};
   std::thread managerThread_;

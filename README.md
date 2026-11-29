@@ -1,4 +1,4 @@
-# BR Running Logo — V0.1.1 Beta
+# BR Running Logo — V0.2.0 Beta
 
 Source FFGL transparan untuk menjalankan beberapa logo seperti running text di
 Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
@@ -9,7 +9,10 @@ Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
 - Mendukung PNG transparan, JPG/JPEG, dan BMP.
 - Mengatur urutan logo, menghapus logo, dan membersihkan seluruh daftar.
 - `Original / Individual Size` mempertahankan perbedaan ukuran antarfoto.
-- `Similar Size` menyamakan tinggi logo tanpa merusak aspect ratio.
+- `Similar Height` menyamakan tinggi seluruh logo.
+- `Similar Width` menyamakan lebar seluruh logo.
+- Editor per-logo dengan dropdown nama file, informasi ukuran asli, Width dan Height manual.
+- Masking/crop per-logo untuk sisi Left, Right, Top, dan Bottom tanpa mengubah PNG asli.
 - Alignment Top, Center, atau Bottom.
 - `Logo Gap` untuk jarak antarlogo.
 - `Loop End Gap` khusus untuk jarak logo terakhir menuju logo pertama.
@@ -26,7 +29,7 @@ Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
 2. Upload **semua isi folder ini**, termasuk folder `.github`.
 3. Buka tab **Actions** lalu pilih **Build BR Running Logo**.
 4. Klik **Run workflow**.
-5. Setelah selesai, unduh artifact `BR-Running-Logo-Windows-v0.1.1-beta`.
+5. Setelah selesai, unduh artifact `BR-Running-Logo-Windows-v0.2.0-beta`.
 
 GitHub Actions akan menghasilkan satu file plugin Windows x64 tanpa perlu
 Visual Studio pada komputer Anda.
@@ -48,15 +51,21 @@ Lokasi yang umum digunakan:
 2. Klik `Manage Logos`.
 3. Klik `Add Logos`, pilih satu atau banyak file.
 4. Susun daftar menggunakan `Move Up` dan `Move Down`.
-5. Klik `Apply Logos`.
-6. Atur Direction, Speed, Logo Gap, Loop End Gap, ukuran, alignment, dan box.
+5. Pilih logo melalui dropdown `Edit Selected Logo`.
+6. Sesuaikan `Logo Width`, `Logo Height`, atau crop Left/Right/Top/Bottom untuk memangkas ruang kosong.
+7. Klik `Apply Logos`.
+8. Atur Direction, Speed, Logo Gap, Loop End Gap, ukuran, alignment, dan box.
 
 ## Perbedaan pengaturan ukuran
 
 - **Original / Individual:** ukuran relatif setiap file dipertahankan. Logo
   beresolusi besar tetap lebih besar dari logo beresolusi kecil.
-- **Similar Size:** semua logo menggunakan tinggi yang sama melalui parameter
-  `Similar Height`; lebarnya tetap mengikuti aspect ratio.
+- **Similar Height:** semua logo menggunakan tinggi dasar yang sama.
+- **Similar Width:** semua logo menggunakan lebar dasar yang sama.
+- **Per-logo Width/Height:** koreksi manual setelah normalisasi untuk menyamakan
+  bobot visual logo yang bentuknya sangat berbeda.
+- **Crop Left/Right/Top/Bottom:** memangkas area transparan atau ruang kosong
+  pada setiap logo tanpa menyunting file sumber.
 - **Global Logo Scale:** memperbesar atau memperkecil seluruh rangkaian tanpa
   mengubah perbandingan ukuran antarlogo.
 
@@ -82,6 +91,15 @@ salin logo dan pilih ulang file melalui `Manage Logos`.
 **Effect by Belajar Resolume**
 
 ## Changelog
+
+### V0.2.0 Beta
+
+- Menambahkan mode `Similar Width`.
+- Menambahkan dropdown pemilihan logo di Logo Manager.
+- Menampilkan resolusi asli logo terpilih.
+- Menambahkan Width dan Height manual per logo.
+- Menambahkan masking/crop Left, Right, Top, dan Bottom per logo.
+- Menyimpan seluruh koreksi per-logo ke composition/preset.
 
 ### V0.1.1 Beta
 
