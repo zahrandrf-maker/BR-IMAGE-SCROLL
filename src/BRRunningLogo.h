@@ -45,6 +45,9 @@ private:
   std::vector<std::string> parsePaths(const std::string& value) const;
   std::string serializeEdits(const std::vector<LogoEdit>& edits) const;
   std::vector<LogoEdit> parseEdits(const std::string& value) const;
+  void loadSelectedEditToParams();
+  void updateSelectedEdit(unsigned int parameter,float value);
+  size_t selectedLogoIndex() const;
 
   std::vector<float> values_;
   std::vector<std::string> logoPaths_;
@@ -62,6 +65,7 @@ private:
   std::atomic<bool> atlasDirty_{true};
   std::atomic<bool> pathsEventPending_{false};
   std::atomic<bool> editsEventPending_{false};
+  std::atomic<bool> selectedControlsRefreshPending_{false};
 
   unsigned long long gdiplusToken_ = 0;
   std::chrono::steady_clock::time_point lastFrame_;

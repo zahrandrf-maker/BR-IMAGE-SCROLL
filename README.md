@@ -1,4 +1,4 @@
-# BR Running Logo — V0.2.0 Beta
+# BR Running Logo — V0.2.1 Beta
 
 Source FFGL transparan untuk menjalankan beberapa logo seperti running text di
 Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
@@ -11,7 +11,8 @@ Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
 - `Original / Individual Size` mempertahankan perbedaan ukuran antarfoto.
 - `Similar Height` menyamakan tinggi seluruh logo.
 - `Similar Width` menyamakan lebar seluruh logo.
-- Editor per-logo dengan dropdown nama file, informasi ukuran asli, Width dan Height manual.
+- Editor per-logo langsung di panel Resolume dengan pilihan logo dan nama file aktif.
+- Width dan Height manual per logo dengan hasil yang langsung terlihat di output.
 - Masking/crop per-logo untuk sisi Left, Right, Top, dan Bottom tanpa mengubah PNG asli.
 - Alignment Top, Center, atau Bottom.
 - `Logo Gap` untuk jarak antarlogo.
@@ -29,7 +30,7 @@ Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
 2. Upload **semua isi folder ini**, termasuk folder `.github`.
 3. Buka tab **Actions** lalu pilih **Build BR Running Logo**.
 4. Klik **Run workflow**.
-5. Setelah selesai, unduh artifact `BR-Running-Logo-Windows-v0.2.0-beta`.
+5. Setelah selesai, unduh artifact `BR-Running-Logo-Windows-v0.2.1-beta`.
 
 GitHub Actions akan menghasilkan satu file plugin Windows x64 tanpa perlu
 Visual Studio pada komputer Anda.
@@ -51,10 +52,12 @@ Lokasi yang umum digunakan:
 2. Klik `Manage Logos`.
 3. Klik `Add Logos`, pilih satu atau banyak file.
 4. Susun daftar menggunakan `Move Up` dan `Move Down`.
-5. Pilih logo melalui dropdown `Edit Selected Logo`.
-6. Sesuaikan `Logo Width`, `Logo Height`, atau crop Left/Right/Top/Bottom untuk memangkas ruang kosong.
-7. Klik `Apply Logos`.
-8. Atur Direction, Speed, Logo Gap, Loop End Gap, ukuran, alignment, dan box.
+5. Klik `Apply Logos`, lalu tutup popup. Popup hanya dipakai untuk mengelola file dan urutannya.
+6. Buka grup `Per Logo Editor — Live` pada panel Resolume.
+7. Pilih nomor logo melalui `Edit Logo`; periksa nama file pada `Selected Logo Name`.
+8. Gerakkan `Selected Width`, `Selected Height`, atau Crop Left/Right/Top/Bottom. Hasilnya diperbarui langsung pada output.
+9. Gunakan `Reset Selected Logo` untuk mengembalikan logo terpilih ke ukuran dan crop awal.
+10. Atur Direction, Speed, Logo Gap, Loop End Gap, ukuran global, alignment, dan box.
 
 ## Perbedaan pengaturan ukuran
 
@@ -91,6 +94,14 @@ salin logo dan pilih ulang file melalui `Manage Logos`.
 **Effect by Belajar Resolume**
 
 ## Changelog
+
+### V0.2.1 Beta
+
+- Memindahkan pemilihan, resize, dan crop per-logo ke panel parameter Resolume.
+- Membuat perubahan Width, Height, Crop Left, Right, Top, dan Bottom tampil secara live.
+- Menampilkan nama file logo yang sedang diedit.
+- Menambahkan tombol `Reset Selected Logo`.
+- Menyederhanakan popup `Manage Logos` agar fokus pada tambah, hapus, dan urutan file.
 
 ### V0.2.0 Beta
 

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -45,6 +46,10 @@ enum Param : FFUInt32 {
   P_BOX_STROKE, P_STROKE_WIDTH, P_STROKE_H, P_STROKE_S, P_STROKE_B, P_STROKE_A,
   P_POS_X, P_POS_Y, P_ROTATION,
   P_LOGO_SETTINGS, P_SIMILAR_WIDTH,
+  P_EDIT_LOGO, P_SELECTED_LOGO_NAME,
+  P_EDIT_WIDTH, P_EDIT_HEIGHT,
+  P_EDIT_CROP_LEFT, P_EDIT_CROP_RIGHT, P_EDIT_CROP_TOP, P_EDIT_CROP_BOTTOM,
+  P_RESET_SELECTED_LOGO,
   P_CREDIT,
   P_COUNT
 };
@@ -56,6 +61,10 @@ static CFFGLPluginInfo PluginInfo(
   "Effect by Belajar Resolume");
 
 float brClamp01(float value){return std::max(0.0f,std::min(1.0f,value));}
+float editScaleFromControl(float value){return .1f+brClamp01(value)*2.4f;}
+float editControlFromScale(float value){return brClamp01((value-.1f)/2.4f);}
+float editCropFromControl(float value){return brClamp01(value)*.49f;}
+float editControlFromCrop(float value){return brClamp01(value/.49f);}
 
 std::wstring utf8ToWide(const std::string& value){
   if(value.empty())return L"";
@@ -187,6 +196,12 @@ BRRunningLogo::BRRunningLogo():values_(P_COUNT,0.0f){
   SetOptionParamInfo(P_ALIGN,"Logo Align",3,1);addOption(P_ALIGN,0,"Top",0);addOption(P_ALIGN,1,"Center",1);addOption(P_ALIGN,2,"Bottom",2);
   SetParamInfof(P_LOGO_GAP,"Logo Gap",FF_TYPE_STANDARD);SetParamInfof(P_LOOP_END_GAP,"Loop End Gap",FF_TYPE_STANDARD);
 
+  SetOptionParamInfo(P_EDIT_LOGO,"Edit Logo",64,0);for(unsigned int i=0;i<64;++i){char name[24]{};sprintf_s(name,"Logo %02u",i+1);addOption(P_EDIT_LOGO,i,name,float(i));}
+  SetParamInfo(P_SELECTED_LOGO_NAME,"Selected Logo Name",FF_TYPE_TEXT,"");
+  SetParamInfof(P_EDIT_WIDTH,"Selected Width",FF_TYPE_STANDARD);SetParamInfof(P_EDIT_HEIGHT,"Selected Height",FF_TYPE_STANDARD);
+  SetParamInfof(P_EDIT_CROP_LEFT,"Crop Left",FF_TYPE_STANDARD);SetParamInfof(P_EDIT_CROP_RIGHT,"Crop Right",FF_TYPE_STANDARD);SetParamInfof(P_EDIT_CROP_TOP,"Crop Top",FF_TYPE_STANDARD);SetParamInfof(P_EDIT_CROP_BOTTOM,"Crop Bottom",FF_TYPE_STANDARD);
+  SetParamInfof(P_RESET_SELECTED_LOGO,"Reset Selected Logo",FF_TYPE_EVENT);
+
   SetParamInfof(P_BOX_WIDTH,"Box Width",FF_TYPE_STANDARD);SetParamInfof(P_BOX_HEIGHT,"Box Height",FF_TYPE_STANDARD);
   SetParamInfof(P_PADDING_X,"Padding Left Right",FF_TYPE_STANDARD);SetParamInfof(P_PADDING_Y,"Padding Top Bottom",FF_TYPE_STANDARD);
   SetParamInfof(P_BOX_H,"Box Color",FF_TYPE_HUE);SetParamInfof(P_BOX_S,"Box Color Sat",FF_TYPE_SATURATION);
@@ -202,9 +217,11 @@ BRRunningLogo::BRRunningLogo():values_(P_COUNT,0.0f){
   for(unsigned int i=P_START;i<=P_PLAY_OUT;++i)SetParamGroup(i,"Animation");
   for(unsigned int i=P_MANAGE_LOGOS;i<=P_LOOP_END_GAP;++i)SetParamGroup(i,"Logo Setting");
   SetParamGroup(P_LOGO_SETTINGS,"Logo Setting");SetParamGroup(P_SIMILAR_WIDTH,"Logo Setting");
+  for(unsigned int i=P_EDIT_LOGO;i<=P_RESET_SELECTED_LOGO;++i)SetParamGroup(i,"Per Logo Editor — Live");
   for(unsigned int i=P_BOX_WIDTH;i<=P_ROTATION;++i)SetParamGroup(i,"Box Setting");
   SetParamGroup(P_CREDIT,"Credit");
   lastFrame_=std::chrono::steady_clock::now();
+  loadSelectedEditToParams();
 }
 
 BRRunningLogo::~BRRunningLogo(){
@@ -246,7 +263,21 @@ std::vector<BRRunningLogo::LogoEdit> BRRunningLogo::getLogoEdits(){std::lock_gua
 
 void BRRunningLogo::setLogoEntries(const std::vector<std::string>& paths,const std::vector<LogoEdit>& edits){
   {std::lock_guard<std::mutex> lock(logoMutex_);logoPaths_=paths;logoEdits_=edits;logoEdits_.resize(logoPaths_.size());serializedPaths_=serializePaths(logoPaths_);serializedEdits_=serializeEdits(logoEdits_);}
-  atlasDirty_.store(true);pathsEventPending_.store(true);editsEventPending_.store(true);
+  atlasDirty_.store(true);pathsEventPending_.store(true);editsEventPending_.store(true);selectedControlsRefreshPending_.store(true);
+}
+
+size_t BRRunningLogo::selectedLogoIndex()const{return size_t(std::max(0,int(values_[P_EDIT_LOGO]+.5f)));}
+
+void BRRunningLogo::loadSelectedEditToParams(){
+  LogoEdit edit;{std::lock_guard<std::mutex> lock(logoMutex_);size_t index=selectedLogoIndex();if(index<logoEdits_.size())edit=logoEdits_[index];}
+  values_[P_EDIT_WIDTH]=editControlFromScale(edit.widthScale);values_[P_EDIT_HEIGHT]=editControlFromScale(edit.heightScale);values_[P_EDIT_CROP_LEFT]=editControlFromCrop(edit.cropLeft);values_[P_EDIT_CROP_RIGHT]=editControlFromCrop(edit.cropRight);values_[P_EDIT_CROP_TOP]=editControlFromCrop(edit.cropTop);values_[P_EDIT_CROP_BOTTOM]=editControlFromCrop(edit.cropBottom);
+  for(unsigned int p=P_EDIT_WIDTH;p<=P_EDIT_CROP_BOTTOM;++p)RaiseParamEvent(p,FF_EVENT_FLAG_VALUE);RaiseParamEvent(P_SELECTED_LOGO_NAME,FF_EVENT_FLAG_VALUE);
+}
+
+void BRRunningLogo::updateSelectedEdit(unsigned int parameter,float value){
+  std::lock_guard<std::mutex> lock(logoMutex_);size_t index=selectedLogoIndex();logoEdits_.resize(logoPaths_.size());if(index>=logoEdits_.size())return;auto&e=logoEdits_[index];
+  if(parameter==P_EDIT_WIDTH)e.widthScale=editScaleFromControl(value);else if(parameter==P_EDIT_HEIGHT)e.heightScale=editScaleFromControl(value);else if(parameter==P_EDIT_CROP_LEFT){e.cropLeft=editCropFromControl(value);if(e.cropLeft+e.cropRight>.95f)e.cropRight=.95f-e.cropLeft;}else if(parameter==P_EDIT_CROP_RIGHT){e.cropRight=editCropFromControl(value);if(e.cropLeft+e.cropRight>.95f)e.cropLeft=.95f-e.cropRight;}else if(parameter==P_EDIT_CROP_TOP){e.cropTop=editCropFromControl(value);if(e.cropTop+e.cropBottom>.95f)e.cropBottom=.95f-e.cropTop;}else if(parameter==P_EDIT_CROP_BOTTOM){e.cropBottom=editCropFromControl(value);if(e.cropTop+e.cropBottom>.95f)e.cropTop=.95f-e.cropBottom;}
+  serializedEdits_=serializeEdits(logoEdits_);atlasDirty_.store(true);editsEventPending_.store(true);
 }
 
 void BRRunningLogo::openLogoManager(){
@@ -262,8 +293,8 @@ void BRRunningLogo::runLogoManager(){
   WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=ManagerWndProc;wc.hInstance=instance;
   wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);wc.lpszClassName=className;
   if(RegisterClassExW(&wc)==0&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){managerRunning_.store(false);return;}
-  HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,className,L"BR Running Logo — Logo Manager & Crop Editor",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
-    CW_USEDEFAULT,CW_USEDEFAULT,1040,650,nullptr,nullptr,instance,this);
+  HWND window=CreateWindowExW(WS_EX_TOOLWINDOW,className,L"BR Running Logo — Logo Manager",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
+    CW_USEDEFAULT,CW_USEDEFAULT,820,540,nullptr,nullptr,instance,this);
   if(!window){managerRunning_.store(false);return;}managerWindow_.store(window);
   if(managerStopRequested_.load())PostMessageW(window,WM_CLOSE,0,0);
   MSG message{};while(GetMessageW(&message,nullptr,0,0)>0){TranslateMessage(&message);DispatchMessageW(&message);}
@@ -276,11 +307,9 @@ LRESULT CALLBACK BRRunningLogo::ManagerWndProc(HWND window,UINT message,WPARAM w
   if(!self)return DefWindowProcW(window,message,wParam,lParam);
   constexpr int ID_LIST=2001,ID_ADD=2002,ID_REMOVE=2003,ID_UP=2004,ID_DOWN=2005,ID_CLEAR=2006,ID_CANCEL=2007,ID_APPLY=2008,
     ID_COMBO=2010,ID_WIDTH=2011,ID_HEIGHT=2012,ID_CROP_L=2013,ID_CROP_R=2014,ID_CROP_T=2015,ID_CROP_B=2016,ID_RESET_EDIT=2017,ID_SIZE_INFO=2018;
-  auto setNumber=[&](int id,float value){wchar_t text[32]{};swprintf_s(text,L"%.1f",value);SetWindowTextW(GetDlgItem(window,id),text);};
-  auto getNumber=[&](int id,float fallback){wchar_t text[64]{};GetWindowTextW(GetDlgItem(window,id),text,64);wchar_t* end=nullptr;float value=float(wcstod(text,&end));return end==text?fallback:value;};
-  auto commitEditor=[&](){int i=self->managerEditIndex_;if(i<0||i>=int(self->managerEdits_.size()))return;auto&e=self->managerEdits_[size_t(i)];e.widthScale=std::max(.05f,std::min(5.f,getNumber(ID_WIDTH,100.f)/100.f));e.heightScale=std::max(.05f,std::min(5.f,getNumber(ID_HEIGHT,100.f)/100.f));e.cropLeft=std::max(0.f,std::min(.95f,getNumber(ID_CROP_L,0)/100.f));e.cropRight=std::max(0.f,std::min(.95f,getNumber(ID_CROP_R,0)/100.f));e.cropTop=std::max(0.f,std::min(.95f,getNumber(ID_CROP_T,0)/100.f));e.cropBottom=std::max(0.f,std::min(.95f,getNumber(ID_CROP_B,0)/100.f));if(e.cropLeft+e.cropRight>.95f)e.cropRight=.95f-e.cropLeft;if(e.cropTop+e.cropBottom>.95f)e.cropBottom=.95f-e.cropTop;};
-  auto loadEditor=[&](int index){self->managerEditIndex_=index;bool valid=index>=0&&index<int(self->managerEdits_.size());for(int id:{ID_WIDTH,ID_HEIGHT,ID_CROP_L,ID_CROP_R,ID_CROP_T,ID_CROP_B,ID_RESET_EDIT})EnableWindow(GetDlgItem(window,id),valid);if(!valid){SetWindowTextW(GetDlgItem(window,ID_SIZE_INFO),L"No logo selected");return;}const auto&e=self->managerEdits_[size_t(index)];setNumber(ID_WIDTH,e.widthScale*100);setNumber(ID_HEIGHT,e.heightScale*100);setNumber(ID_CROP_L,e.cropLeft*100);setNumber(ID_CROP_R,e.cropRight*100);setNumber(ID_CROP_T,e.cropTop*100);setNumber(ID_CROP_B,e.cropBottom*100);Bitmap bitmap(utf8ToWide(self->managerPaths_[size_t(index)]).c_str());wchar_t info[96]{};if(bitmap.GetLastStatus()==Ok)swprintf_s(info,L"Original: %u × %u px",bitmap.GetWidth(),bitmap.GetHeight());else wcscpy_s(info,L"Original size unavailable");SetWindowTextW(GetDlgItem(window,ID_SIZE_INFO),info);};
-  auto rebuildCombo=[&](){SendMessageW(self->managerCombo_,CB_RESETCONTENT,0,0);for(const auto&path:self->managerPaths_){std::wstring name=std::filesystem::path(utf8ToWide(path)).filename().wstring();SendMessageW(self->managerCombo_,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name.c_str()));}};
+  auto commitEditor=[&](){};
+  auto loadEditor=[&](int index){self->managerEditIndex_=index;};
+  auto rebuildCombo=[&](){};
   auto moveItem=[&](int delta){
     commitEditor();
     int index=int(SendMessageW(self->managerList_,LB_GETCURSEL,0,0));if(index==LB_ERR)return;
@@ -291,26 +320,19 @@ LRESULT CALLBACK BRRunningLogo::ManagerWndProc(HWND window,UINT message,WPARAM w
   };
   switch(message){
     case WM_CREATE:{
-      CreateWindowExW(0,L"STATIC",L"Add logos, arrange order, then edit crop and size for each selected logo.",WS_CHILD|WS_VISIBLE,16,14,960,22,window,nullptr,nullptr,nullptr);
+      CreateWindowExW(0,L"STATIC",L"Add multiple PNG/JPG/BMP logos. Crop and resize are edited live in Resolume.",WS_CHILD|WS_VISIBLE,16,14,760,22,window,nullptr,nullptr,nullptr);
       self->managerList_=CreateWindowExW(WS_EX_CLIENTEDGE,L"LISTBOX",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|WS_VSCROLL|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,
-        16,42,460,500,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_LIST)),nullptr,nullptr);
+        16,42,610,420,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_LIST)),nullptr,nullptr);
       const struct{int id;const wchar_t* label;int y;} buttons[]={{ID_ADD,L"Add Logos",42},{ID_REMOVE,L"Remove",82},{ID_UP,L"Move Up",122},{ID_DOWN,L"Move Down",162},{ID_CLEAR,L"Clear All",202}};
-      for(const auto& b:buttons)CreateWindowExW(0,L"BUTTON",b.label,WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,492,b.y,140,32,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(b.id)),nullptr,nullptr);
-      CreateWindowExW(0,L"STATIC",L"EDIT SELECTED LOGO",WS_CHILD|WS_VISIBLE,658,43,330,22,window,nullptr,nullptr,nullptr);
-      self->managerCombo_=CreateWindowExW(WS_EX_CLIENTEDGE,L"COMBOBOX",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,658,68,330,240,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_COMBO)),nullptr,nullptr);
-      CreateWindowExW(0,L"STATIC",L"Select a logo above, then remove transparent/empty space with crop controls.",WS_CHILD|WS_VISIBLE,658,104,330,40,window,nullptr,nullptr,nullptr);
-      CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,658,143,330,22,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_SIZE_INFO)),nullptr,nullptr);
-      const struct{int id;const wchar_t* label;int y;} edits[]={{ID_WIDTH,L"Logo Width (%)",174},{ID_HEIGHT,L"Logo Height (%)",210},{ID_CROP_L,L"Crop Left (%)",260},{ID_CROP_R,L"Crop Right (%)",296},{ID_CROP_T,L"Crop Top (%)",332},{ID_CROP_B,L"Crop Bottom (%)",368}};
-      for(const auto&e:edits){CreateWindowExW(0,L"STATIC",e.label,WS_CHILD|WS_VISIBLE,658,e.y,160,24,window,nullptr,nullptr,nullptr);CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"0",WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_NUMBER,838,e.y-3,150,28,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(e.id)),nullptr,nullptr);}
-      CreateWindowExW(0,L"BUTTON",L"Reset Selected Logo",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,658,414,330,32,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_RESET_EDIT)),nullptr,nullptr);
-      CreateWindowExW(0,L"BUTTON",L"Cancel",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,764,552,104,34,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_CANCEL)),nullptr,nullptr);
-      CreateWindowExW(0,L"BUTTON",L"Apply Logos",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_DEFPUSHBUTTON,878,552,110,34,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_APPLY)),nullptr,nullptr);
+      for(const auto& b:buttons)CreateWindowExW(0,L"BUTTON",b.label,WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,642,b.y,140,32,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(b.id)),nullptr,nullptr);
+      CreateWindowExW(0,L"BUTTON",L"Cancel",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,566,470,104,34,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_CANCEL)),nullptr,nullptr);
+      CreateWindowExW(0,L"BUTTON",L"Apply Logos",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_DEFPUSHBUTTON,678,470,104,34,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_APPLY)),nullptr,nullptr);
       self->managerPaths_=self->getLogoPaths();self->managerEdits_=self->getLogoEdits();self->managerEdits_.resize(self->managerPaths_.size());for(const auto& path:self->managerPaths_){std::wstring wide=utf8ToWide(path);SendMessageW(self->managerList_,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide.c_str()));}rebuildCombo();if(!self->managerPaths_.empty()){SendMessageW(self->managerList_,LB_SETCURSEL,0,0);SendMessageW(self->managerCombo_,CB_SETCURSEL,0,0);loadEditor(0);}else loadEditor(-1);
       return 0;
     }
     case WM_SIZE:{
-      int width=LOWORD(lParam),height=HIWORD(lParam);if(self->managerList_)MoveWindow(self->managerList_,16,42,std::max(260,width-560),std::max(150,height-120),TRUE);
-      const int x=std::max(292,width-544);const int ids[]={ID_ADD,ID_REMOVE,ID_UP,ID_DOWN,ID_CLEAR};for(int i=0;i<5;++i)if(HWND b=GetDlgItem(window,ids[i]))MoveWindow(b,x,42+i*40,140,32,TRUE);
+      int width=LOWORD(lParam),height=HIWORD(lParam);if(self->managerList_)MoveWindow(self->managerList_,16,42,std::max(260,width-190),std::max(150,height-120),TRUE);
+      const int x=std::max(292,width-174);const int ids[]={ID_ADD,ID_REMOVE,ID_UP,ID_DOWN,ID_CLEAR};for(int i=0;i<5;++i)if(HWND b=GetDlgItem(window,ids[i]))MoveWindow(b,x,42+i*40,150,32,TRUE);
       if(HWND b=GetDlgItem(window,ID_CANCEL))MoveWindow(b,std::max(16,width-238),std::max(230,height-50),104,34,TRUE);
       if(HWND b=GetDlgItem(window,ID_APPLY))MoveWindow(b,std::max(128,width-126),std::max(230,height-50),110,34,TRUE);return 0;
     }
@@ -380,6 +402,7 @@ void BRRunningLogo::rebuildAtlas(){
 FFResult BRRunningLogo::ProcessOpenGL(ProcessOpenGLStruct*){
   if(pathsEventPending_.exchange(false))RaiseParamEvent(P_PATHS,FF_EVENT_FLAG_VALUE);
   if(editsEventPending_.exchange(false))RaiseParamEvent(P_LOGO_SETTINGS,FF_EVENT_FLAG_VALUE);
+  if(selectedControlsRefreshPending_.exchange(false))loadSelectedEditToParams();
   if(!visible_)return FF_SUCCESS;if(atlasDirty_.exchange(false))rebuildAtlas();
   auto now=std::chrono::steady_clock::now();double delta=std::chrono::duration<double>(now-lastFrame_).count();lastFrame_=now;if(!paused_)elapsed_+=std::min(delta,0.1);
   float offsetX=0,offsetY=0;
@@ -401,6 +424,15 @@ FFResult BRRunningLogo::DeInitGL(){releaseAtlas();shader_.FreeGLResources();quad
 
 FFResult BRRunningLogo::SetFloatParameter(unsigned int index,float value){
   if(index>=P_COUNT)return FF_FAIL;values_[index]=value;
+  if(index==P_EDIT_LOGO){loadSelectedEditToParams();return FF_SUCCESS;}
+  if(index>=P_EDIT_WIDTH&&index<=P_EDIT_CROP_BOTTOM){updateSelectedEdit(index,value);return FF_SUCCESS;}
+  if(index==P_RESET_SELECTED_LOGO){
+    if(value!=0){
+      {std::lock_guard<std::mutex> lock(logoMutex_);size_t selected=selectedLogoIndex();logoEdits_.resize(logoPaths_.size());if(selected<logoEdits_.size()){logoEdits_[selected]=LogoEdit{};serializedEdits_=serializeEdits(logoEdits_);}}
+      atlasDirty_.store(true);editsEventPending_.store(true);loadSelectedEditToParams();
+    }
+    return FF_SUCCESS;
+  }
   if(index==P_MANAGE_LOGOS&&value!=0)openLogoManager();
   if(index==P_START&&value!=0){visible_=true;paused_=false;playingOut_=false;elapsed_=0;lastFrame_=std::chrono::steady_clock::now();}
   if(index==P_PAUSE&&value!=0)paused_=true;
@@ -414,12 +446,12 @@ FFResult BRRunningLogo::SetFloatParameter(unsigned int index,float value){
 float BRRunningLogo::GetFloatParameter(unsigned int index){return index<P_COUNT?values_[index]:0;}
 
 FFResult BRRunningLogo::SetTextParameter(unsigned int index,const char* value){
-  if(index==P_PATHS){auto paths=parsePaths(value?value:"");{std::lock_guard<std::mutex> lock(logoMutex_);logoPaths_=paths;logoEdits_.resize(paths.size());serializedPaths_=serializePaths(paths);serializedEdits_=serializeEdits(logoEdits_);}atlasDirty_.store(true);return FF_SUCCESS;}
-  if(index==P_LOGO_SETTINGS){auto edits=parseEdits(value?value:"");{std::lock_guard<std::mutex> lock(logoMutex_);logoEdits_=edits;serializedEdits_=serializeEdits(logoEdits_);}atlasDirty_.store(true);return FF_SUCCESS;}
-  if(index==P_CREDIT)return FF_SUCCESS;return FF_FAIL;
+  if(index==P_PATHS){auto paths=parsePaths(value?value:"");{std::lock_guard<std::mutex> lock(logoMutex_);logoPaths_=paths;logoEdits_.resize(paths.size());serializedPaths_=serializePaths(paths);serializedEdits_=serializeEdits(logoEdits_);}atlasDirty_.store(true);selectedControlsRefreshPending_.store(true);return FF_SUCCESS;}
+  if(index==P_LOGO_SETTINGS){auto edits=parseEdits(value?value:"");{std::lock_guard<std::mutex> lock(logoMutex_);logoEdits_=edits;if(!logoPaths_.empty())logoEdits_.resize(logoPaths_.size());serializedEdits_=serializeEdits(logoEdits_);}atlasDirty_.store(true);selectedControlsRefreshPending_.store(true);return FF_SUCCESS;}
+  if(index==P_SELECTED_LOGO_NAME||index==P_CREDIT)return FF_SUCCESS;return FF_FAIL;
 }
 
 char* BRRunningLogo::GetTextParameter(unsigned int index){
-  static thread_local char buffer[32768];std::string value;if(index==P_CREDIT)value=credit_;else if(index==P_PATHS){std::lock_guard<std::mutex> lock(logoMutex_);value=serializedPaths_;}else if(index==P_LOGO_SETTINGS){std::lock_guard<std::mutex> lock(logoMutex_);value=serializedEdits_;}else return buffer;
+  static thread_local char buffer[32768];std::string value;if(index==P_CREDIT)value=credit_;else if(index==P_PATHS){std::lock_guard<std::mutex> lock(logoMutex_);value=serializedPaths_;}else if(index==P_LOGO_SETTINGS){std::lock_guard<std::mutex> lock(logoMutex_);value=serializedEdits_;}else if(index==P_SELECTED_LOGO_NAME){std::lock_guard<std::mutex> lock(logoMutex_);size_t selected=selectedLogoIndex();value=selected<logoPaths_.size()?wideToUtf8(std::filesystem::path(utf8ToWide(logoPaths_[selected])).filename().wstring()):"No logo selected";}else return buffer;
   size_t length=std::min(value.size(),sizeof(buffer)-1);std::memcpy(buffer,value.data(),length);buffer[length]=0;return buffer;
 }
