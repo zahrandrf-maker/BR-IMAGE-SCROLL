@@ -51,12 +51,16 @@ enum Param : FFUInt32 {
   P_EDIT_CROP_LEFT, P_EDIT_CROP_RIGHT, P_EDIT_CROP_TOP, P_EDIT_CROP_BOTTOM,
   P_RESET_SELECTED_LOGO,
   P_CREDIT,
+  P_LOGO_ANIMATION, P_LOGO_FX_SPEED, P_LOGO_FX_AMOUNT, P_LOGO_FX_DELAY, P_LOGO_FX_REVERSE,
+  P_LOGO_OUTLINE, P_LOGO_OUTLINE_WIDTH, P_LOGO_OUTLINE_H, P_LOGO_OUTLINE_S, P_LOGO_OUTLINE_B, P_LOGO_OUTLINE_A,
+  P_LOGO_GLOW, P_LOGO_GLOW_MODE, P_LOGO_GLOW_SIZE, P_LOGO_GLOW_INTENSITY,
+  P_LOGO_GLOW_H, P_LOGO_GLOW_S, P_LOGO_GLOW_B, P_LOGO_GLOW_A,
   P_COUNT
 };
 
 static CFFGLPluginInfo PluginInfo(
   PluginFactory<BRRunningLogo>, "BRLG", "BR Running Logo",
-  2, 2, 0, 200, FF_SOURCE,
+  2, 2, 0, 300, FF_SOURCE,
   "Multi-logo ticker source by BELAJAR RESOLUME",
   "Effect by Belajar Resolume");
 
@@ -110,6 +114,21 @@ uniform float logoScale;
 uniform float logoAlign;
 uniform float loopEndGap;
 uniform vec2 entranceOffset;
+uniform vec4 logoRects[64];
+uniform int logoCount;
+uniform float logoAnimation;
+uniform float logoFxSpeed;
+uniform float logoFxAmount;
+uniform float logoFxDelay;
+uniform float logoFxReverse;
+uniform float logoOutline;
+uniform float logoOutlineWidth;
+uniform vec4 logoOutlineColor;
+uniform float logoGlow;
+uniform float logoGlowMode;
+uniform float logoGlowSize;
+uniform float logoGlowIntensity;
+uniform vec4 logoGlowColor;
 in vec2 uv;
 out vec4 fragColor;
 
@@ -117,6 +136,15 @@ float roundedBox(vec2 p,vec2 halfSize,float radius){
   vec2 q=abs(p)-halfSize+vec2(radius);
   return length(max(q,0.0))+min(max(q.x,q.y),0.0)-radius;
 }
+
+float hash11(float n){return fract(sin(n*127.1+311.7)*43758.5453);}
+float pulseAt(float index,float count){
+  float order=logoFxReverse>0.5?(count-1.0-index):index;
+  float offset=logoAnimation==2.0?hash11(index+3.0):order/max(count,1.0);
+  float phase=fract(elapsed*logoFxSpeed-offset*logoFxDelay);
+  return pow(max(0.0,sin(phase*3.14159265)),4.0);
+}
+vec4 logoSample(vec2 topUv){return texture(logoTex,vec2(topUv.x,1.0-topUv.y));}
 
 void main(){
   vec2 pixel=uv*resolution;
@@ -150,9 +178,40 @@ void main(){
       else {float cycle=size.y+loopEndGap;float y=directionMode==3.0?mod(local.y+travel,cycle):mod(local.y-travel+cycle*4096.0,cycle);q=vec2((local.x-x0)/size.x,y/size.y);}
     }
     if(all(greaterThanEqual(q,vec2(0.0)))&&all(lessThanEqual(q,vec2(1.0)))){
-      q.y=1.0-q.y;
-      vec4 logo=texture(logoTex,q);
-      result=logo+result*(1.0-logo.a);
+      int active=-1;
+      float expansion=(logoFxAmount*0.24)+(logoGlowSize*0.035)+(logoOutlineWidth*0.018);
+      for(int i=0;i<64;i++){
+        if(i>=logoCount)break;
+        vec4 r=logoRects[i];vec2 pad=vec2(expansion*r.z,expansion*r.w);
+        if(all(greaterThanEqual(q,r.xy-pad))&&all(lessThanEqual(q,r.xy+r.zw+pad))){active=i;break;}
+      }
+      if(active>=0){
+        vec4 r=logoRects[active];float count=max(float(logoCount),1.0);float pulse=pulseAt(float(active),count);
+        float scale=1.0;vec2 floatOffset=vec2(0.0);float logoOpacity=1.0;
+        if(logoAnimation==1.0||logoAnimation==2.0)scale=1.0+logoFxAmount*0.35*pulse;
+        else if(logoAnimation==3.0)floatOffset.y=sin(elapsed*logoFxSpeed*6.2831853+float(active)*logoFxDelay)*logoFxAmount*r.w*0.22;
+        else if(logoAnimation==4.0){float wave=0.5+0.5*sin(elapsed*logoFxSpeed*6.2831853-float(active)*logoFxDelay);scale=1.0+logoFxAmount*0.22*wave;floatOffset.y=-logoFxAmount*r.w*0.12*wave;}
+        else if(logoAnimation==5.0)logoOpacity=mix(0.18,1.0,pulse);
+        vec2 center=r.xy+r.zw*0.5;vec2 source=(q-center-floatOffset)/scale+center;
+        vec4 logo=logoSample(source);logo*=logoOpacity;
+        vec2 texel=1.0/max(atlasSize,vec2(1.0));
+        float outlineAlpha=0.0;float glowAlpha=0.0;
+        vec2 dirs[8]=vec2[8](vec2(1,0),vec2(-1,0),vec2(0,1),vec2(0,-1),vec2(.707,.707),vec2(-.707,.707),vec2(.707,-.707),vec2(-.707,-.707));
+        for(int k=0;k<8;k++){
+          outlineAlpha=max(outlineAlpha,logoSample(source+dirs[k]*texel*(1.0+logoOutlineWidth*18.0)).a);
+          glowAlpha+=logoSample(source+dirs[k]*texel*(3.0+logoGlowSize*42.0)).a;
+          glowAlpha+=logoSample(source+dirs[k]*texel*(1.5+logoGlowSize*20.0)).a;
+        }
+        glowAlpha/=16.0;
+        float glowPulse=1.0;
+        if(logoGlowMode==1.0)glowPulse=0.35+0.65*(0.5+0.5*sin(elapsed*logoFxSpeed*6.2831853));
+        else if(logoGlowMode==2.0)glowPulse=0.15+0.85*pulseAt(float(active),count);
+        else if(logoGlowMode==3.0)glowPulse=0.15+0.85*pow(max(0.0,sin((elapsed*logoFxSpeed+hash11(float(active)+9.0))*3.14159265)),6.0);
+        vec4 glow=logoGlowColor*(glowAlpha*(1.0-logo.a)*logoGlow*logoGlowIntensity*2.5*glowPulse);
+        vec4 outline=logoOutlineColor*(max(0.0,outlineAlpha-logo.a)*logoOutline);
+        vec4 decorated=clamp(glow+outline*(1.0-glow.a)+logo*max(0.0,1.0-glow.a-outline.a),0.0,1.0);
+        result=decorated+result*(1.0-decorated.a);
+      }else{vec4 logo=logoSample(q);result=logo+result*(1.0-logo.a);}
     }
   }
   fragColor=result;
@@ -173,6 +232,10 @@ BRRunningLogo::BRRunningLogo():values_(P_COUNT,0.0f){
   values_[P_RADIUS]=0.04f;values_[P_STROKE_WIDTH]=0.03f;
   values_[P_STROKE_B]=1.0f;values_[P_STROKE_A]=1.0f;
   values_[P_POS_X]=0.5f;values_[P_POS_Y]=0.5f;
+  values_[P_LOGO_FX_SPEED]=0.22f;values_[P_LOGO_FX_AMOUNT]=0.35f;values_[P_LOGO_FX_DELAY]=0.65f;
+  values_[P_LOGO_OUTLINE_WIDTH]=0.18f;values_[P_LOGO_OUTLINE_B]=1.0f;values_[P_LOGO_OUTLINE_A]=1.0f;
+  values_[P_LOGO_GLOW_MODE]=1.0f;values_[P_LOGO_GLOW_SIZE]=0.25f;values_[P_LOGO_GLOW_INTENSITY]=0.45f;
+  values_[P_LOGO_GLOW_B]=1.0f;values_[P_LOGO_GLOW_A]=1.0f;
 
   SetParamInfof(P_START,"Start",FF_TYPE_EVENT);SetParamInfof(P_PAUSE,"Pause",FF_TYPE_EVENT);
   SetParamInfof(P_RESUME,"Resume",FF_TYPE_EVENT);SetParamInfof(P_RESTART,"Restart",FF_TYPE_EVENT);
@@ -214,11 +277,22 @@ BRRunningLogo::BRRunningLogo():values_(P_COUNT,0.0f){
   SetOptionParamInfo(P_ROTATION,"Rotation",4,0);addOption(P_ROTATION,0,"0 degrees",0);addOption(P_ROTATION,1,"90 degrees",1);addOption(P_ROTATION,2,"180 degrees",2);addOption(P_ROTATION,3,"270 degrees",3);
   SetParamInfo(P_CREDIT,"Effect by Belajar Resolume",FF_TYPE_TEXT,credit_.c_str());
 
+  SetOptionParamInfo(P_LOGO_ANIMATION,"Logo Animation",6,0);addOption(P_LOGO_ANIMATION,0,"None",0);addOption(P_LOGO_ANIMATION,1,"Scale Sequence",1);addOption(P_LOGO_ANIMATION,2,"Scale Random",2);addOption(P_LOGO_ANIMATION,3,"Floating",3);addOption(P_LOGO_ANIMATION,4,"Wave",4);addOption(P_LOGO_ANIMATION,5,"Fade Sequence",5);
+  SetParamInfof(P_LOGO_FX_SPEED,"FX Speed",FF_TYPE_STANDARD);SetParamInfof(P_LOGO_FX_AMOUNT,"FX Amount",FF_TYPE_STANDARD);SetParamInfof(P_LOGO_FX_DELAY,"Logo Delay",FF_TYPE_STANDARD);SetParamInfof(P_LOGO_FX_REVERSE,"Reverse Sequence",FF_TYPE_BOOLEAN);
+  SetParamInfof(P_LOGO_OUTLINE,"Logo Stroke",FF_TYPE_BOOLEAN);SetParamInfof(P_LOGO_OUTLINE_WIDTH,"Stroke Width",FF_TYPE_STANDARD);
+  SetParamInfof(P_LOGO_OUTLINE_H,"Stroke Color",FF_TYPE_HUE);SetParamInfof(P_LOGO_OUTLINE_S,"Stroke Color Sat",FF_TYPE_SATURATION);SetParamInfof(P_LOGO_OUTLINE_B,"Stroke Color Bri",FF_TYPE_BRIGHTNESS);SetParamInfof(P_LOGO_OUTLINE_A,"Stroke Opacity",FF_TYPE_ALPHA);
+  SetParamInfof(P_LOGO_GLOW,"Logo Glow",FF_TYPE_BOOLEAN);SetOptionParamInfo(P_LOGO_GLOW_MODE,"Glow Animation",4,0);addOption(P_LOGO_GLOW_MODE,0,"Static",0);addOption(P_LOGO_GLOW_MODE,1,"Breathing",1);addOption(P_LOGO_GLOW_MODE,2,"Sequence",2);addOption(P_LOGO_GLOW_MODE,3,"Random",3);
+  SetParamInfof(P_LOGO_GLOW_SIZE,"Glow Size",FF_TYPE_STANDARD);SetParamInfof(P_LOGO_GLOW_INTENSITY,"Glow Intensity",FF_TYPE_STANDARD);
+  SetParamInfof(P_LOGO_GLOW_H,"Glow Color",FF_TYPE_HUE);SetParamInfof(P_LOGO_GLOW_S,"Glow Color Sat",FF_TYPE_SATURATION);SetParamInfof(P_LOGO_GLOW_B,"Glow Color Bri",FF_TYPE_BRIGHTNESS);SetParamInfof(P_LOGO_GLOW_A,"Glow Opacity",FF_TYPE_ALPHA);
+
   for(unsigned int i=P_START;i<=P_PLAY_OUT;++i)SetParamGroup(i,"Animation");
   for(unsigned int i=P_MANAGE_LOGOS;i<=P_LOOP_END_GAP;++i)SetParamGroup(i,"Logo Setting");
   SetParamGroup(P_LOGO_SETTINGS,"Logo Setting");SetParamGroup(P_SIMILAR_WIDTH,"Logo Setting");
   for(unsigned int i=P_EDIT_LOGO;i<=P_RESET_SELECTED_LOGO;++i)SetParamGroup(i,"Per Logo Editor — Live");
   for(unsigned int i=P_BOX_WIDTH;i<=P_ROTATION;++i)SetParamGroup(i,"Box Setting");
+  for(unsigned int i=P_LOGO_ANIMATION;i<=P_LOGO_FX_REVERSE;++i)SetParamGroup(i,"Logo Animation — Static & Running");
+  for(unsigned int i=P_LOGO_OUTLINE;i<=P_LOGO_OUTLINE_A;++i)SetParamGroup(i,"Logo Stroke");
+  for(unsigned int i=P_LOGO_GLOW;i<=P_LOGO_GLOW_A;++i)SetParamGroup(i,"Logo Glow");
   SetParamGroup(P_CREDIT,"Credit");
   lastFrame_=std::chrono::steady_clock::now();
   loadSelectedEditToParams();
@@ -385,13 +459,13 @@ void BRRunningLogo::rebuildAtlas(){
   const int sizeMode=int(values_[P_SIZE_MODE]+.5f);const float similarHeight=64.0f+values_[P_SIMILAR_HEIGHT]*448.0f;const float similarWidth=64.0f+values_[P_SIMILAR_WIDTH]*448.0f;
   const float originalScale=std::min(1.0f,512.0f/maxEffectiveHeight);
   for(auto& logo:logos){float w=float(logo.srcW),h=float(logo.srcH);if(sizeMode==1){logo.drawH=std::max(1u,unsigned(std::round(similarHeight*logo.edit.heightScale)));logo.drawW=std::max(1u,unsigned(std::round(similarHeight*(w/h)*logo.edit.widthScale)));}else if(sizeMode==2){logo.drawW=std::max(1u,unsigned(std::round(similarWidth*logo.edit.widthScale)));logo.drawH=std::max(1u,unsigned(std::round(similarWidth*(h/w)*logo.edit.heightScale)));}else{logo.drawW=std::max(1u,unsigned(std::round(w*originalScale*logo.edit.widthScale)));logo.drawH=std::max(1u,unsigned(std::round(h*originalScale*logo.edit.heightScale)));}}
-  unsigned int gap=unsigned(8.0f+values_[P_LOGO_GAP]*392.0f);const int direction=int(values_[P_DIRECTION]+0.5f);const bool vertical=direction==3||direction==4||direction==6;
-  auto calculate=[&](){unsigned int w=1,h=1;if(!logos.empty()){if(vertical){w=0;h=0;for(size_t i=0;i<logos.size();++i){w=std::max(w,logos[i].drawW);h+=logos[i].drawH+(i+1<logos.size()?gap:0);}}else{w=0;h=0;for(size_t i=0;i<logos.size();++i){w+=logos[i].drawW+(i+1<logos.size()?gap:0);h=std::max(h,logos[i].drawH);}}}return std::pair<unsigned int,unsigned int>(std::max(1u,w),std::max(1u,h));};
+  unsigned int gap=unsigned(8.0f+values_[P_LOGO_GAP]*392.0f);const unsigned int effectPad=64;const int direction=int(values_[P_DIRECTION]+0.5f);const bool vertical=direction==3||direction==4||direction==6;
+  auto calculate=[&](){unsigned int w=1,h=1;if(!logos.empty()){if(vertical){w=0;h=effectPad*2;for(size_t i=0;i<logos.size();++i){w=std::max(w,logos[i].drawW);h+=logos[i].drawH+(i+1<logos.size()?gap:0);}w+=effectPad*2;}else{w=effectPad*2;h=0;for(size_t i=0;i<logos.size();++i){w+=logos[i].drawW+(i+1<logos.size()?gap:0);h=std::max(h,logos[i].drawH);}h+=effectPad*2;}}return std::pair<unsigned int,unsigned int>(std::max(1u,w),std::max(1u,h));};
   auto dimensions=calculate();float fit=std::min(1.0f,8192.0f/float(std::max(dimensions.first,dimensions.second)));
   if(fit<1.0f){gap=std::max(1u,unsigned(gap*fit));for(auto& logo:logos){logo.drawW=std::max(1u,unsigned(logo.drawW*fit));logo.drawH=std::max(1u,unsigned(logo.drawH*fit));}dimensions=calculate();}
-  atlasWidth_=dimensions.first;atlasHeight_=dimensions.second;
+  atlasWidth_=dimensions.first;atlasHeight_=dimensions.second;logoRects_.fill(0.0f);atlasLogoCount_=std::min<unsigned int>(64u,unsigned(logos.size()));
   Bitmap atlas(atlasWidth_,atlasHeight_,PixelFormat32bppARGB);Graphics graphics(&atlas);graphics.SetCompositingMode(CompositingModeSourceCopy);graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);graphics.Clear(Color(0,0,0,0));
-  unsigned int cursor=0;for(auto& logo:logos){int x=0,y=0;if(vertical){x=int(atlasWidth_-logo.drawW)/2;y=int(cursor);cursor+=logo.drawH+gap;}else{int align=int(values_[P_ALIGN]+0.5f);x=int(cursor);y=align==0?0:(align==1?int(atlasHeight_-logo.drawH)/2:int(atlasHeight_-logo.drawH));cursor+=logo.drawW+gap;}graphics.DrawImage(logo.bitmap.get(),Rect(x,y,int(logo.drawW),int(logo.drawH)),int(logo.srcX),int(logo.srcY),int(logo.srcW),int(logo.srcH),UnitPixel);}
+  unsigned int cursor=effectPad,logoIndex=0;for(auto& logo:logos){int x=0,y=0;if(vertical){x=int(atlasWidth_-logo.drawW)/2;y=int(cursor);cursor+=logo.drawH+gap;}else{int align=int(values_[P_ALIGN]+0.5f);x=int(cursor);y=align==0?int(effectPad):(align==1?int(atlasHeight_-logo.drawH)/2:int(atlasHeight_-effectPad-logo.drawH));cursor+=logo.drawW+gap;}if(logoIndex<64){logoRects_[logoIndex*4+0]=float(x)/float(atlasWidth_);logoRects_[logoIndex*4+1]=float(y)/float(atlasHeight_);logoRects_[logoIndex*4+2]=float(logo.drawW)/float(atlasWidth_);logoRects_[logoIndex*4+3]=float(logo.drawH)/float(atlasHeight_);}++logoIndex;graphics.DrawImage(logo.bitmap.get(),Rect(x,y,int(logo.drawW),int(logo.drawH)),int(logo.srcX),int(logo.srcY),int(logo.srcW),int(logo.srcH),UnitPixel);}
   Rect rect(0,0,atlasWidth_,atlasHeight_);BitmapData data{};atlas.LockBits(&rect,ImageLockModeRead,PixelFormat32bppARGB,&data);
   GLint oldTexture=0,oldAlignment=4,oldRowLength=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&oldTexture);glGetIntegerv(GL_UNPACK_ALIGNMENT,&oldAlignment);glGetIntegerv(GL_UNPACK_ROW_LENGTH,&oldRowLength);
   glGenTextures(1,&atlasTexture_);glBindTexture(GL_TEXTURE_2D,atlasTexture_);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
@@ -408,7 +482,7 @@ FFResult BRRunningLogo::ProcessOpenGL(ProcessOpenGLStruct*){
   float offsetX=0,offsetY=0;
   if(values_[P_ANIM_IN]>0.5f){float duration=.05f+values_[P_IN_DURATION]*4.95f;float progress=brClamp01(float(elapsed_/duration));progress=progress*progress*(3-2*progress);float distance=values_[P_IN_AXIS]<.5f?float(viewportWidth_):float(viewportHeight_);float offset=(1-progress)*distance*(values_[P_IN_INVERT]>.5f?1:-1);if(values_[P_IN_AXIS]<.5f)offsetX=offset;else offsetY=offset;}
   if(playingOut_&&values_[P_ANIM_OUT]>.5f){float duration=.05f+values_[P_OUT_DURATION]*4.95f;float progress=brClamp01(float((elapsed_-outStartedAt_)/duration));progress=progress*progress*(3-2*progress);float distance=values_[P_OUT_AXIS]<.5f?float(viewportWidth_):float(viewportHeight_);float offset=progress*distance*(values_[P_OUT_INVERT]>.5f?-1:1);if(values_[P_OUT_AXIS]<.5f)offsetX=offset;else offsetY=offset;if(progress>=1.0f)visible_=false;}
-  float boxRgb[3],strokeRgb[3];HSVtoRGB(values_[P_BOX_H],values_[P_BOX_S],values_[P_BOX_B],boxRgb[0],boxRgb[1],boxRgb[2]);HSVtoRGB(values_[P_STROKE_H],values_[P_STROKE_S],values_[P_STROKE_B],strokeRgb[0],strokeRgb[1],strokeRgb[2]);
+  float boxRgb[3],strokeRgb[3],logoOutlineRgb[3],logoGlowRgb[3];HSVtoRGB(values_[P_BOX_H],values_[P_BOX_S],values_[P_BOX_B],boxRgb[0],boxRgb[1],boxRgb[2]);HSVtoRGB(values_[P_STROKE_H],values_[P_STROKE_S],values_[P_STROKE_B],strokeRgb[0],strokeRgb[1],strokeRgb[2]);HSVtoRGB(values_[P_LOGO_OUTLINE_H],values_[P_LOGO_OUTLINE_S],values_[P_LOGO_OUTLINE_B],logoOutlineRgb[0],logoOutlineRgb[1],logoOutlineRgb[2]);HSVtoRGB(values_[P_LOGO_GLOW_H],values_[P_LOGO_GLOW_S],values_[P_LOGO_GLOW_B],logoGlowRgb[0],logoGlowRgb[1],logoGlowRgb[2]);
   float boxW=std::max(8.0f,values_[P_BOX_WIDTH]*viewportWidth_),boxH=std::max(8.0f,values_[P_BOX_HEIGHT]*viewportHeight_);
   ScopedShaderBinding binding(shader_.GetGLID());glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,atlasTexture_);auto u=[&](const char* name){return shader_.FindUniform(name);};
   glUniform1i(u("logoTex"),0);glUniform2f(u("resolution"),float(viewportWidth_),float(viewportHeight_));glUniform2f(u("atlasSize"),float(atlasWidth_),float(atlasHeight_));glUniform2f(u("boxSize"),boxW,boxH);
@@ -417,6 +491,10 @@ FFResult BRRunningLogo::ProcessOpenGL(ProcessOpenGLStruct*){
   glUniform1f(u("radiusPx"),values_[P_RADIUS]*std::min(boxW,boxH)*.5f);glUniform1f(u("strokeWidth"),1+values_[P_STROKE_WIDTH]*30);glUniform1f(u("strokeEnabled"),values_[P_BOX_STROKE]);
   glUniform1f(u("rotationRad"),values_[P_ROTATION]*1.57079632679f);glUniform1f(u("elapsed"),float(elapsed_));glUniform1f(u("directionMode"),values_[P_DIRECTION]);glUniform1f(u("motionSpeed"),20+values_[P_SPEED]*700);
   glUniform1f(u("logoScale"),.2f+values_[P_LOGO_SCALE]*1.8f);glUniform1f(u("logoAlign"),values_[P_ALIGN]);glUniform1f(u("loopEndGap"),values_[P_LOOP_END_GAP]*600);glUniform2f(u("entranceOffset"),offsetX,offsetY);
+  glUniform4fv(u("logoRects[0]"),GLsizei(atlasLogoCount_),logoRects_.data());glUniform1i(u("logoCount"),GLint(atlasLogoCount_));
+  glUniform1f(u("logoAnimation"),values_[P_LOGO_ANIMATION]);glUniform1f(u("logoFxSpeed"),.08f+values_[P_LOGO_FX_SPEED]*1.92f);glUniform1f(u("logoFxAmount"),values_[P_LOGO_FX_AMOUNT]);glUniform1f(u("logoFxDelay"),.25f+values_[P_LOGO_FX_DELAY]*2.75f);glUniform1f(u("logoFxReverse"),values_[P_LOGO_FX_REVERSE]);
+  glUniform1f(u("logoOutline"),values_[P_LOGO_OUTLINE]);glUniform1f(u("logoOutlineWidth"),values_[P_LOGO_OUTLINE_WIDTH]);glUniform4f(u("logoOutlineColor"),logoOutlineRgb[0],logoOutlineRgb[1],logoOutlineRgb[2],values_[P_LOGO_OUTLINE_A]);
+  glUniform1f(u("logoGlow"),values_[P_LOGO_GLOW]);glUniform1f(u("logoGlowMode"),values_[P_LOGO_GLOW_MODE]);glUniform1f(u("logoGlowSize"),values_[P_LOGO_GLOW_SIZE]);glUniform1f(u("logoGlowIntensity"),values_[P_LOGO_GLOW_INTENSITY]);glUniform4f(u("logoGlowColor"),logoGlowRgb[0],logoGlowRgb[1],logoGlowRgb[2],values_[P_LOGO_GLOW_A]);
   glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);quad_.Draw();glDisable(GL_BLEND);glBindTexture(GL_TEXTURE_2D,0);return FF_SUCCESS;
 }
 

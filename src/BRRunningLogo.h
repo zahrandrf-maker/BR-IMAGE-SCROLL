@@ -2,6 +2,7 @@
 
 #include <FFGLSDK.h>
 #include <atomic>
+#include <array>
 #include <chrono>
 #include <mutex>
 #include <string>
@@ -62,6 +63,8 @@ private:
   unsigned int atlasWidth_ = 1;
   unsigned int atlasHeight_ = 1;
   unsigned int atlasTexture_ = 0;
+  std::array<float, 64 * 4> logoRects_{};
+  unsigned int atlasLogoCount_ = 0;
   std::atomic<bool> atlasDirty_{true};
   std::atomic<bool> pathsEventPending_{false};
   std::atomic<bool> editsEventPending_{false};
