@@ -1,4 +1,4 @@
-# BR Running Logo — V0.3.0 Beta
+# BR Running Logo — V0.3.1 Beta
 
 Source FFGL transparan untuk menjalankan beberapa logo seperti running text di
 Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
@@ -18,8 +18,8 @@ Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
 - `Logo Gap` untuk jarak antarlogo.
 - `Loop End Gap` khusus untuk jarak logo terakhir menuju logo pertama.
 - Static, Left, Right, Up, Down, Bounce X, dan Bounce Y.
-- Mode Static mempertahankan posisi barisan logo tetapi tetap dapat menjalankan animasi per-logo.
-- Animasi per-logo: Scale Sequence, Scale Random, Floating, Wave, dan Fade Sequence.
+- `Static X` mempertahankan logo dalam susunan horizontal dan `Static Y` dalam susunan vertikal.
+- Animasi per-logo: Scale Sequence, Scale Random, Floating X, Floating Y, Wave, dan Fade Sequence.
 - Logo Stroke yang mengikuti siluet/transparansi PNG, bukan kotak file.
 - Logo Glow dengan pilihan Static, Breathing, Sequence, dan Random.
 - Animasi logo, stroke, dan glow dapat digunakan pada mode Static maupun Running.
@@ -35,7 +35,7 @@ Resolume Arena/Avenue Windows. Original effect by **BELAJAR RESOLUME**.
 2. Upload **semua isi folder ini**, termasuk folder `.github`.
 3. Buka tab **Actions** lalu pilih **Build BR Running Logo**.
 4. Klik **Run workflow**.
-5. Setelah selesai, unduh artifact `BR-Running-Logo-Windows-v0.3.0-beta`.
+5. Setelah selesai, unduh artifact `BR-Running-Logo-Windows-v0.3.1-beta`.
 
 GitHub Actions akan menghasilkan satu file plugin Windows x64 tanpa perlu
 Visual Studio pada komputer Anda.
@@ -66,9 +66,9 @@ Lokasi yang umum digunakan:
 
 ## Static Animated Logos
 
-1. Pada grup `Animation`, pilih `Direction: Static` agar seluruh logo diam di tempat.
+1. Pada grup `Animation`, pilih `Direction: Static X` untuk susunan horizontal atau `Static Y` untuk susunan vertikal.
 2. Buka `Logo Animation — Static & Running`.
-3. Pilih `Scale Sequence`, `Scale Random`, `Floating`, `Wave`, atau `Fade Sequence`.
+3. Pilih `Scale Sequence`, `Scale Random`, `Floating X`, `Floating Y`, `Wave`, atau `Fade Sequence`.
 4. Atur `FX Speed`, `FX Amount`, `Logo Delay`, dan `Reverse Sequence`.
 5. Animasi yang sama tetap dapat dipakai ketika Direction diubah menjadi Left, Right, Up, Down, atau Bounce.
 
@@ -114,6 +114,12 @@ salin logo dan pilih ulang file melalui `Manage Logos`.
 **Effect by Belajar Resolume**
 
 ## Changelog
+
+### V0.3.1 Beta
+
+- Memisahkan mode diam menjadi `Static X` horizontal dan `Static Y` vertikal.
+- Memisahkan animasi floating menjadi `Floating X` kiri–kanan dan `Floating Y` atas–bawah.
+- Mempertahankan nilai parameter v0.3.0 agar preset lama tidak berubah perilakunya.
 
 ### V0.3.0 Beta
 

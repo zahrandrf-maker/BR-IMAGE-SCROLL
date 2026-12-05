@@ -60,7 +60,7 @@ enum Param : FFUInt32 {
 
 static CFFGLPluginInfo PluginInfo(
   PluginFactory<BRRunningLogo>, "BRLG", "BR Running Logo",
-  2, 2, 0, 300, FF_SOURCE,
+  2, 2, 0, 301, FF_SOURCE,
   "Multi-logo ticker source by BELAJAR RESOLUME",
   "Effect by Belajar Resolume");
 
@@ -166,7 +166,7 @@ void main(){
     vec2 size=max(atlasSize*logoScale,vec2(1.0));
     vec2 q=vec2(-1.0);
     float travel=elapsed*motionSpeed;
-    bool vertical=directionMode==3.0||directionMode==4.0||directionMode==6.0;
+    bool vertical=directionMode==3.0||directionMode==4.0||directionMode==6.0||directionMode==7.0;
     if(!vertical){
       float y0=logoAlign<0.5?0.0:(logoAlign<1.5?(inner.y-size.y)*0.5:inner.y-size.y);
       if(directionMode==0.0){float x0=(inner.x-size.x)*0.5;q=(local-vec2(x0,y0))/size;}
@@ -174,7 +174,8 @@ void main(){
       else {float cycle=size.x+loopEndGap;float x=directionMode==1.0?mod(local.x+travel,cycle):mod(local.x-travel+cycle*4096.0,cycle);q=vec2(x/size.x,(local.y-y0)/size.y);}
     }else{
       float x0=(inner.x-size.x)*0.5;
-      if(directionMode==6.0){float range=max(inner.y-size.y,0.0);float y0=range*(0.5+0.5*sin(travel/max(range,1.0)*3.14159265));q=(local-vec2(x0,y0))/size;}
+      if(directionMode==7.0){float y0=(inner.y-size.y)*0.5;q=(local-vec2(x0,y0))/size;}
+      else if(directionMode==6.0){float range=max(inner.y-size.y,0.0);float y0=range*(0.5+0.5*sin(travel/max(range,1.0)*3.14159265));q=(local-vec2(x0,y0))/size;}
       else {float cycle=size.y+loopEndGap;float y=directionMode==3.0?mod(local.y+travel,cycle):mod(local.y-travel+cycle*4096.0,cycle);q=vec2((local.x-x0)/size.x,y/size.y);}
     }
     if(all(greaterThanEqual(q,vec2(0.0)))&&all(lessThanEqual(q,vec2(1.0)))){
@@ -190,6 +191,7 @@ void main(){
         float scale=1.0;vec2 floatOffset=vec2(0.0);float logoOpacity=1.0;
         if(logoAnimation==1.0||logoAnimation==2.0)scale=1.0+logoFxAmount*0.35*pulse;
         else if(logoAnimation==3.0)floatOffset.y=sin(elapsed*logoFxSpeed*6.2831853+float(active)*logoFxDelay)*logoFxAmount*r.w*0.22;
+        else if(logoAnimation==6.0)floatOffset.x=sin(elapsed*logoFxSpeed*6.2831853+float(active)*logoFxDelay)*logoFxAmount*r.z*0.22;
         else if(logoAnimation==4.0){float wave=0.5+0.5*sin(elapsed*logoFxSpeed*6.2831853-float(active)*logoFxDelay);scale=1.0+logoFxAmount*0.22*wave;floatOffset.y=-logoFxAmount*r.w*0.12*wave;}
         else if(logoAnimation==5.0)logoOpacity=mix(0.18,1.0,pulse);
         vec2 center=r.xy+r.zw*0.5;vec2 source=(q-center-floatOffset)/scale+center;
@@ -239,9 +241,9 @@ BRRunningLogo::BRRunningLogo():values_(P_COUNT,0.0f){
 
   SetParamInfof(P_START,"Start",FF_TYPE_EVENT);SetParamInfof(P_PAUSE,"Pause",FF_TYPE_EVENT);
   SetParamInfof(P_RESUME,"Resume",FF_TYPE_EVENT);SetParamInfof(P_RESTART,"Restart",FF_TYPE_EVENT);
-  SetOptionParamInfo(P_DIRECTION,"Direction",7,1);
-  const char* directions[]={"Static","Left","Right","Up","Down","Bounce X","Bounce Y"};
-  for(unsigned int i=0;i<7;++i)addOption(P_DIRECTION,i,directions[i],float(i));
+  SetOptionParamInfo(P_DIRECTION,"Direction",8,1);
+  addOption(P_DIRECTION,0,"Static X",0);addOption(P_DIRECTION,1,"Static Y",7);
+  addOption(P_DIRECTION,2,"Left",1);addOption(P_DIRECTION,3,"Right",2);addOption(P_DIRECTION,4,"Up",3);addOption(P_DIRECTION,5,"Down",4);addOption(P_DIRECTION,6,"Bounce X",5);addOption(P_DIRECTION,7,"Bounce Y",6);
   SetParamInfof(P_SPEED,"Speed",FF_TYPE_STANDARD);
   SetParamInfof(P_ANIM_IN,"Animation In",FF_TYPE_BOOLEAN);
   SetOptionParamInfo(P_IN_AXIS,"In Axis",2,0);addOption(P_IN_AXIS,0,"Scroll X",0);addOption(P_IN_AXIS,1,"Scroll Y",1);
@@ -277,7 +279,7 @@ BRRunningLogo::BRRunningLogo():values_(P_COUNT,0.0f){
   SetOptionParamInfo(P_ROTATION,"Rotation",4,0);addOption(P_ROTATION,0,"0 degrees",0);addOption(P_ROTATION,1,"90 degrees",1);addOption(P_ROTATION,2,"180 degrees",2);addOption(P_ROTATION,3,"270 degrees",3);
   SetParamInfo(P_CREDIT,"Effect by Belajar Resolume",FF_TYPE_TEXT,credit_.c_str());
 
-  SetOptionParamInfo(P_LOGO_ANIMATION,"Logo Animation",6,0);addOption(P_LOGO_ANIMATION,0,"None",0);addOption(P_LOGO_ANIMATION,1,"Scale Sequence",1);addOption(P_LOGO_ANIMATION,2,"Scale Random",2);addOption(P_LOGO_ANIMATION,3,"Floating",3);addOption(P_LOGO_ANIMATION,4,"Wave",4);addOption(P_LOGO_ANIMATION,5,"Fade Sequence",5);
+  SetOptionParamInfo(P_LOGO_ANIMATION,"Logo Animation",7,0);addOption(P_LOGO_ANIMATION,0,"None",0);addOption(P_LOGO_ANIMATION,1,"Scale Sequence",1);addOption(P_LOGO_ANIMATION,2,"Scale Random",2);addOption(P_LOGO_ANIMATION,3,"Floating X",6);addOption(P_LOGO_ANIMATION,4,"Floating Y",3);addOption(P_LOGO_ANIMATION,5,"Wave",4);addOption(P_LOGO_ANIMATION,6,"Fade Sequence",5);
   SetParamInfof(P_LOGO_FX_SPEED,"FX Speed",FF_TYPE_STANDARD);SetParamInfof(P_LOGO_FX_AMOUNT,"FX Amount",FF_TYPE_STANDARD);SetParamInfof(P_LOGO_FX_DELAY,"Logo Delay",FF_TYPE_STANDARD);SetParamInfof(P_LOGO_FX_REVERSE,"Reverse Sequence",FF_TYPE_BOOLEAN);
   SetParamInfof(P_LOGO_OUTLINE,"Logo Stroke",FF_TYPE_BOOLEAN);SetParamInfof(P_LOGO_OUTLINE_WIDTH,"Stroke Width",FF_TYPE_STANDARD);
   SetParamInfof(P_LOGO_OUTLINE_H,"Stroke Color",FF_TYPE_HUE);SetParamInfof(P_LOGO_OUTLINE_S,"Stroke Color Sat",FF_TYPE_SATURATION);SetParamInfof(P_LOGO_OUTLINE_B,"Stroke Color Bri",FF_TYPE_BRIGHTNESS);SetParamInfof(P_LOGO_OUTLINE_A,"Stroke Opacity",FF_TYPE_ALPHA);
@@ -459,7 +461,7 @@ void BRRunningLogo::rebuildAtlas(){
   const int sizeMode=int(values_[P_SIZE_MODE]+.5f);const float similarHeight=64.0f+values_[P_SIMILAR_HEIGHT]*448.0f;const float similarWidth=64.0f+values_[P_SIMILAR_WIDTH]*448.0f;
   const float originalScale=std::min(1.0f,512.0f/maxEffectiveHeight);
   for(auto& logo:logos){float w=float(logo.srcW),h=float(logo.srcH);if(sizeMode==1){logo.drawH=std::max(1u,unsigned(std::round(similarHeight*logo.edit.heightScale)));logo.drawW=std::max(1u,unsigned(std::round(similarHeight*(w/h)*logo.edit.widthScale)));}else if(sizeMode==2){logo.drawW=std::max(1u,unsigned(std::round(similarWidth*logo.edit.widthScale)));logo.drawH=std::max(1u,unsigned(std::round(similarWidth*(h/w)*logo.edit.heightScale)));}else{logo.drawW=std::max(1u,unsigned(std::round(w*originalScale*logo.edit.widthScale)));logo.drawH=std::max(1u,unsigned(std::round(h*originalScale*logo.edit.heightScale)));}}
-  unsigned int gap=unsigned(8.0f+values_[P_LOGO_GAP]*392.0f);const unsigned int effectPad=64;const int direction=int(values_[P_DIRECTION]+0.5f);const bool vertical=direction==3||direction==4||direction==6;
+  unsigned int gap=unsigned(8.0f+values_[P_LOGO_GAP]*392.0f);const unsigned int effectPad=64;const int direction=int(values_[P_DIRECTION]+0.5f);const bool vertical=direction==3||direction==4||direction==6||direction==7;
   auto calculate=[&](){unsigned int w=1,h=1;if(!logos.empty()){if(vertical){w=0;h=effectPad*2;for(size_t i=0;i<logos.size();++i){w=std::max(w,logos[i].drawW);h+=logos[i].drawH+(i+1<logos.size()?gap:0);}w+=effectPad*2;}else{w=effectPad*2;h=0;for(size_t i=0;i<logos.size();++i){w+=logos[i].drawW+(i+1<logos.size()?gap:0);h=std::max(h,logos[i].drawH);}h+=effectPad*2;}}return std::pair<unsigned int,unsigned int>(std::max(1u,w),std::max(1u,h));};
   auto dimensions=calculate();float fit=std::min(1.0f,8192.0f/float(std::max(dimensions.first,dimensions.second)));
   if(fit<1.0f){gap=std::max(1u,unsigned(gap*fit));for(auto& logo:logos){logo.drawW=std::max(1u,unsigned(logo.drawW*fit));logo.drawH=std::max(1u,unsigned(logo.drawH*fit));}dimensions=calculate();}
